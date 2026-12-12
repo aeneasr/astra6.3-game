@@ -113,7 +113,7 @@ const field = `
 const equipment = `
   <div id="shortcuts" class="keyboard">
     <span><kbd>WASD</kbd> Move</span>
-    <span id="hook"><kbd>F</kbd> Grapple</span>
+    <span id="hook"><kbd>F</kbd> Hold to grapple</span>
     <span id="time"><kbd>Q</kbd> Slow</span>
     <span><kbd>K</kbd> Cascade</span>
     <button type="button" data-code="KeyH"><kbd>H</kbd> Controls</button>

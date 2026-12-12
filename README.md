@@ -1,6 +1,6 @@
 # Breakwater
 
-[Play on GitHub Pages](https://aeneasr.github.io/astra6.3-game/) · [Download for offline play](https://aeneasr.github.io/astra6.3-game/Breakwater.zip)
+[Play on GitHub Pages](https://aeneasr.github.io/astra6.3-game/) · [Watch gameplay](https://aeneasr.github.io/astra6.3-game/Gameplay.mp4) · [Download for offline play](https://aeneasr.github.io/astra6.3-game/Breakwater.zip)
 
 Recover three power cells in a coastal district. The train moves, the tide rises,
 and buildings fall when they lose support. Choose your route. You can climb the
@@ -61,6 +61,9 @@ Use the tether to pull it into the cyan ring or throw it through the ring.
 The helicopter lowers a cable and lifts the pod out of the district.
 If you lose the pod in the harbor, it returns to Tide Street.
 
+[Watch a full recovery and Airlift](https://aeneasr.github.io/astra6.3-game/Recovery.mp4)
+or [read the playtest report](PLAYTEST.md).
+
 ## Build from source
 
 Use Node.js 22.12 or later and npm. Run these commands in the project directory.
@@ -83,6 +86,11 @@ remote assets or backend service.
 
 For the browser test, install the Playwright browser once with
 `npx playwright install chromium`.
+
+The GitHub repository keeps the source on `master`. GitHub Pages serves
+the root of `gh-pages`. The site uses the contents of `dist/`, a
+`.nojekyll` file, the recordings and a ZIP of the standalone HTML.
+The game loads no video files.
 
 ## Engine
 
