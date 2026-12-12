@@ -1,0 +1,498 @@
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/barlow-condensed/latin-800.css';
+@import '@fontsource/ibm-plex-mono/latin-500.css';
+
+:root {
+  --signal: #ffcb45;
+  --paper: #fff;
+  --ink: #0c202a;
+  --dark: rgb(7 22 32 / .83);
+  --shadow: 0 1px 3px #000b, 0 2px 8px #06141b99;
+  --left: max(3.75vmin, env(safe-area-inset-left));
+  --right: max(3.75vmin, env(safe-area-inset-right));
+  --top: max(3.4vmin, env(safe-area-inset-top));
+  --bottom: max(3.4vmin, env(safe-area-inset-bottom));
+  font: 600 clamp(14px, 1.7vmin, 22px)/1.1 'Barlow Condensed', sans-serif;
+  color: var(--paper);
+  background: #102634;
+}
+
+* { box-sizing: border-box }
+body { margin: 0; overflow: hidden; overscroll-behavior: none; user-select: none; -webkit-user-select: none }
+#game, #hud, #play, #pad, #overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#game { touch-action: none; cursor: crosshair }
+#hud { pointer-events: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none }
+#play, #pad { touch-action: none }
+#hud .touch, #hud.mobile .keyboard, #hud.mobile kbd, [hidden] { display: none !important }
+#hud.mobile .touch:not([hidden]) { display: block !important }
+button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+button:focus-visible { outline: 2px solid white; outline-offset: 3px }
+.locked #play button { pointer-events: none }
+svg { display: block; width: 1.35em; height: 1.35em; flex: none; pointer-events: none }
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.32rem;
+  height: 1.3rem;
+  padding: 0 .28rem;
+  background: #fffffff2;
+  color: var(--ink);
+  font: 500 .81rem/1 'IBM Plex Mono', monospace;
+  letter-spacing: .01em;
+  border-radius: 2px;
+  box-shadow: 0 2px 0 #73858b;
+  text-shadow: none;
+}
+
+/* Objective and aiming marks */
+#objective {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+  display: flex;
+  align-items: center;
+  gap: .72rem;
+  padding: .55rem 1.45rem .63rem .63rem;
+  background: linear-gradient(104deg, #081923eb 0, #0b1d2ccc 73%, #09192291);
+  clip-path: polygon(0 0, 100% 0, calc(100% - .8rem) 100%, 0 100%);
+}
+#badge svg { width: 2.1rem; height: 2.1rem; color: var(--signal) }
+#objective.airlift .i-cell, #objective:not(.airlift) .i-airlift { display: none }
+#job {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: .42rem;
+  color: var(--signal);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  padding-left: .72rem;
+  border-left: 1px solid #fff5;
+}
+#job kbd { background: var(--signal); box-shadow: none }
+#job:hover { color: white }
+.mobile #job {
+  background: var(--signal);
+  color: var(--ink);
+  margin: -.36rem -.73rem -.36rem 0;
+  padding: 0 .73rem 0 .58rem;
+  border: none;
+  clip-path: polygon(.44rem 0, 100% 0, calc(100% - .44rem) 100%, 0 100%);
+}
+#goal {
+  display: block;
+  font-size: 1.25rem;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: .035em;
+  text-transform: uppercase;
+}
+#advice { margin-top: .13rem; font-size: 1rem; color: #e4edf0 }
+#count {
+  color: #f0f8ff;
+  font-size: 1.23rem;
+  font-weight: 700;
+  padding-left: .72rem;
+  border-left: 1px solid #fff5;
+  font-variant-numeric: tabular-nums;
+}
+#count b { color: var(--signal); font-size: 1.72rem }
+#count i { color: #ffffff9e; font-style: normal; margin: 0 .13rem }
+#sight, .marker {
+  position: absolute;
+  filter: drop-shadow(0 1px 1px #000) drop-shadow(0 0 2px #08161cca);
+}
+#sight { top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 1 }
+#sight svg { width: 3.2rem; height: 3.2rem; overflow: visible }
+#sight.active #aperture { color: var(--tool) }
+[data-tool="pulse"] { --tool: #42eefc }
+[data-tool="tag"] { --tool: #ffb13c }
+[data-tool="tether"] { --tool: #bd97ff }
+#aperture path, #pad [data-code="Mouse0"] svg { display: none }
+[data-tool="pulse"] #aperture .pulse, [data-tool="pulse"] #pad .i-pulse,
+[data-tool="tag"] #aperture .tag, [data-tool="tag"] #pad .i-tag,
+[data-tool="tether"] #aperture .tether, [data-tool="tether"] #pad .i-tether { display: block }
+.marker { top: 0; left: 0; color: var(--signal) }
+.marker svg {
+  position: absolute;
+  width: 1.42rem;
+  height: 1.42rem;
+  transform: translate(-50%, -50%);
+}
+.marker.free { color: #ffe478 }
+.marker.ring { color: #52faff }
+.marker:not(.sealed) svg { width: 1.86rem; height: 1.86rem }
+.marker path, .marker i { display: none }
+.marker:not(.ring) .frame, .marker.sealed .dot, .marker.free .loose, .marker.pod .case, .marker.ring .landing { display: block }
+.marker.edge i { display: block }
+.marker.edge i::after {
+  content: '';
+  position: absolute;
+  top: -.35rem;
+  left: .95rem;
+  border: .35rem solid transparent;
+  border-left: .45rem solid currentColor;
+}
+.marker span {
+  position: absolute;
+  bottom: 1.08rem;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: .94rem;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+  color: white;
+}
+.marker span.below { top: 1.4rem; bottom: auto }
+
+/* Tool selector and input hints */
+#play::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: min(11rem, 24vh);
+  background: linear-gradient(transparent, #08161c0d 25%, #000e186b);
+}
+#shortcuts, #actions, #tools, #return, #shortcuts > *, #actions > * {
+  display: flex;
+  align-items: center;
+}
+#shortcuts, #actions, #return {
+  text-transform: uppercase;
+  text-shadow: var(--shadow);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: .045em;
+}
+#shortcuts {
+  position: absolute;
+  left: var(--left);
+  bottom: calc(var(--bottom) + .25rem);
+  gap: 1.22rem;
+}
+#shortcuts > *, #actions > *, #return { gap: .4rem }
+#shortcuts button { padding: .4rem; margin: -.4rem; text-shadow: inherit }
+#shortcuts button:hover, .grappling #hook, .slow #time, .aiming #zoom, #trigger { color: var(--signal) }
+#shortcuts button:hover kbd, .grappling #hook kbd, .slow #time kbd, #trigger kbd {
+  background: var(--signal);
+  box-shadow: 0 2px 0 #9c6516;
+}
+#equipment { position: absolute; right: var(--right); bottom: var(--bottom) }
+#actions { gap: 1rem; justify-content: end; margin: 0 .4rem .59rem 0 }
+#actions svg { filter: drop-shadow(0 1px 2px #000); width: 1.15rem }
+#actions b { font-weight: inherit }
+#zoom svg { transform: scaleX(-1) }
+#tools {
+  gap: .2rem;
+  justify-content: end;
+  transform: skewX(-11deg);
+  transform-origin: right top;
+}
+#tools button {
+  position: relative;
+  display: flex;
+  gap: .48rem;
+  align-items: center;
+  justify-content: center;
+  background: var(--dark);
+  padding: 0 .72rem 0 1.12rem;
+  height: 3.22rem;
+}
+#tools button > * { transform: skewX(11deg) }
+#tools button:hover { background: #223946 }
+#tools svg { height: 1.9rem; width: 1.9rem }
+#tools small {
+  position: absolute;
+  top: .22rem;
+  left: .31rem;
+  font: 500 .74rem/1 'IBM Plex Mono', monospace;
+}
+#tools span {
+  display: none;
+  font-size: 1.28rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  font-weight: 800;
+  margin-right: .25rem;
+}
+#tools button[aria-pressed="true"] { color: var(--ink); background: var(--signal) }
+#tools button[aria-pressed="true"] span { display: block }
+#tools button:focus-visible { outline-offset: -2px }
+
+/* Short-lived feedback */
+#action, #notice, #return, #rebuild {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#action, #notice {
+  text-align: center;
+  text-shadow: 0 0 2px #071720, var(--shadow);
+  font-size: 1.15rem;
+}
+#action { top: calc(50% + min(5rem, 14vh)) }
+#notice {
+  top: max(15%, 6.25rem);
+  font-size: 1.35rem;
+  animation: signal-in .19s ease-out;
+}
+#notice.success { font-size: 2.4rem; color: var(--signal) }
+#notice strong { font-weight: 800 }
+#notice span {
+  display: block;
+  text-transform: none;
+  font-size: 1.16rem;
+  color: white;
+  letter-spacing: .015em;
+  margin-top: .15rem;
+}
+#rebuild, #return { bottom: 14%; padding: .5rem 1rem; background: var(--dark) }
+#rebuild::after, [data-code="KeyX"]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: .2rem;
+  background: var(--signal);
+  transform: scaleX(var(--rebuild));
+  transform-origin: left center;
+}
+#play:not(.aerial) #return, .aerial > :not(#return, #notice, #rebuild) { display: none !important }
+#return { bottom: var(--bottom); padding: .8rem 1.1rem; gap: .6rem }
+#return:hover { color: var(--signal) }
+@keyframes signal-in {
+  from { opacity: .55; transform: translate(-50%, .5rem) }
+}
+
+/* Pause and field guide */
+#overlay {
+  display: flex;
+  pointer-events: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: linear-gradient(100deg, #051019fa, #0b202fce 34%, #08172045 80%);
+  backdrop-filter: blur(4px);
+}
+#overlay:has(#guide:not([hidden])) { background: linear-gradient(100deg, #08151ffa, #0b202fec 72%, #081720b3) }
+.menu-body {
+  width: 100%;
+  margin: auto;
+  padding: max(5vh, var(--top)) max(8vw, var(--right)) max(5vh, var(--bottom)) max(8vw, var(--left));
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  text-transform: uppercase;
+  letter-spacing: .19em;
+  color: var(--signal);
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+.brand svg { width: 1.6rem; height: 1.6rem }
+#overlay p { margin: 0; font-size: 1.19rem; line-height: 1.3; color: #d3e2e8 }
+#overlay #history { color: var(--signal); font-size: 1.05rem }
+#overlay h1, #overlay h2 { font-weight: 800; line-height: 1; text-transform: uppercase; margin: 0 }
+#overlay h1 { margin: .55rem 0 .7rem; font-size: 5.2rem; letter-spacing: -.025em }
+#overlay h2 { color: var(--signal); font-size: 1.4rem; letter-spacing: .04em }
+.pause-commands { margin-top: 2rem; width: min(22rem, 100%) }
+#overlay button {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  text-transform: uppercase;
+  font-size: 1.23rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  position: relative;
+  color: var(--paper);
+  padding: .73rem 1rem;
+}
+.pause-commands button { width: 100%; margin-top: .22rem; border-bottom: 1px solid #e8faff41 }
+#overlay button svg { width: 1.28rem; height: 1.28rem }
+#overlay button kbd { margin-left: auto }
+#overlay button:is(:hover, :focus-visible, .held) { background: #f8fafc1c }
+#overlay .pause-commands button:first-child { color: var(--ink); background: var(--signal); border: none }
+#overlay .pause-commands button:first-child:hover { background: #ffe078 }
+#overlay .pause-commands button:first-child kbd { background: var(--ink); color: white; box-shadow: none }
+#guide { max-width: 44rem }
+.guide-head, .guide-columns, #guide li, .mission h2 { display: flex; align-items: center }
+.guide-head, #guide li { justify-content: space-between }
+.guide-head { gap: 1rem }
+#overlay #guide h1 { font-size: 3.8rem }
+#guide .mission h2 { gap: .45rem; margin: .25rem 0 }
+.mission h2 svg { width: 1em; height: 1em }
+.mission p + p { padding-top: .35rem }
+.guide-columns { gap: 2.5rem; margin: 1.7rem 0 1.2rem }
+.guide-columns > div { flex: 1 }
+#guide ul { margin: .4rem 0 0; padding: 0; list-style: none }
+#guide li { gap: .4rem; padding: .38rem 0; font-size: 1.07rem; border-bottom: 1px solid #e8faff35 }
+#guide li b { color: #ffe5a0; text-align: right; font-weight: 600 }
+#guide .tip { font-size: 1.1rem }
+
+/* Touch controls */
+#hud.mobile #pad { pointer-events: auto }
+#hud.mobile .aerial .touch { display: none !important }
+#pad {
+  --size: clamp(46px, 9.5vmin, 62px);
+  --unit: calc(var(--size) * 1.21);
+}
+#stick, #pad button {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #0a1a265c;
+  box-shadow: inset 0 0 0 1.5px #fff9, 0 2px 6px #0003;
+}
+#stick {
+  width: calc(2.2 * var(--size));
+  height: calc(2.2 * var(--size));
+  display: grid;
+  place-items: center;
+  left: calc(var(--left) + var(--unit));
+  top: calc(100% - var(--bottom) - var(--unit) * 2.5);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+#stick div { width: 47%; height: 47%; border-radius: inherit; background: #fffe }
+#pad button { display: grid; place-items: center; bottom: var(--bottom); right: var(--right) }
+#pad svg { width: 52%; height: 52%; grid-area: 1 / 1 }
+#pad [data-code="KeyP"] { top: var(--top) }
+#pad [data-code="KeyQ"] { top: var(--top); right: calc(var(--right) + var(--unit)) }
+#pad [data-code="KeyF"] { bottom: calc(var(--bottom) + 2.55 * var(--unit)) }
+#pad [data-code="Mouse2"] { right: calc(var(--right) + 1.5 * var(--unit)); bottom: calc(var(--bottom) + 1.1 * var(--unit)) }
+#pad [data-code="Mouse0"] {
+  width: calc(1.4 * var(--size));
+  height: calc(1.4 * var(--size));
+  bottom: calc(var(--bottom) + 1.07 * var(--unit));
+  color: var(--signal);
+  background: #0b1b25af;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+#pad [data-code="KeyE"] { right: calc(var(--right) + 1.42 * var(--unit)); bottom: calc(var(--bottom) + 2.25 * var(--unit)); color: var(--signal) }
+#links {
+  position: absolute;
+  top: -.25rem;
+  right: -.25rem;
+  display: grid;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: var(--signal);
+  color: var(--ink);
+  font-weight: 800;
+}
+#pad button.held, #pad [aria-pressed="true"], .slow #pad [data-code="KeyQ"] { background: var(--signal); color: var(--ink) }
+#pad [data-code="Mouse0"].held { color: var(--ink); background: var(--tool) }
+.mobile #equipment { left: var(--left); right: auto }
+.mobile #tools { transform-origin: bottom left }
+.mobile #tools button { width: clamp(46px, 9.5vmin, 62px); height: clamp(46px, 9.5vmin, 62px); padding: 0 }
+.mobile #tools small, .mobile #tools button[aria-pressed] span { display: none }
+
+/* Small windows and compact screens */
+@media (max-width: 850px) {
+  #shortcuts { gap: .84rem }
+  #shortcuts > :first-child { display: none }
+  #guide { max-width: none }
+  .guide-columns { gap: 1.5rem }
+}
+@media (max-width: 675px) {
+  #shortcuts > :not(button) { display: none }
+  #tools button { padding: 0 .48rem 0 .82rem }
+  #tools span { font-size: 1.07rem }
+  #tools small { left: .21rem }
+  #tools svg { width: 1.58rem }
+  #overlay h1 { font-size: 4.1rem }
+  #overlay #guide h1 { font-size: 2.35rem }
+  #overlay .guide-head button { padding: .8rem 0 }
+}
+@media (max-width: 539px) {
+  .guide-columns { display: block; margin: 1.3rem 0 }
+  .guide-columns > div + div { margin-top: 1.25rem }
+}
+@media (max-width: 530px), (max-height: 520px) {
+  #objective { gap: .45rem; padding: .45rem 1rem .5rem .5rem }
+  #goal { font-size: 1.04rem }
+  #advice { font-size: .92rem }
+  #count { font-size: 1rem; padding-left: .45rem }
+  #count b { font-size: 1.35rem }
+  #badge svg { width: 1.6rem; height: 1.6rem }
+  #notice { top: max(12%, 4.45rem) }
+  #notice.success { font-size: 1.65rem }
+  #notice span { font-size: 1.08rem }
+  .menu-body { padding: var(--top) var(--right) var(--bottom) var(--left) }
+}
+@media (max-width: 372px) {
+  #pad [data-code="KeyQ"] { right: var(--right); top: calc(var(--top) + var(--unit)) }
+  #shortcuts { font-size: .88rem }
+  #tools span { display: none !important }
+}
+@media (min-height: 521px) and (max-height: 620px) and (min-width: 540px) {
+  #overlay #guide h1 { font-size: 3rem; margin: .35rem 0 }
+  #overlay #guide p { font-size: 1.08rem }
+  #guide .guide-columns { margin: 1rem 0 }
+  #guide li { padding: .25rem 0 }
+}
+@media (max-height: 520px) and (min-width: 540px) {
+  #overlay h1 { font-size: 3.2rem }
+  .pause-commands { display: grid; grid-template-columns: repeat(2, 1fr); gap: .3rem 1.3rem; width: min(38rem, 100%); margin-top: 1rem }
+  #overlay button { padding: .65rem }
+  #overlay:has(#guide:not([hidden])) .brand, #guide .mission h2 { display: none }
+  #overlay #guide h1 { font-size: 2rem; margin: 0 }
+  #overlay #guide p { font-size: 1.05rem; line-height: 1.12 }
+  #guide .guide-columns { margin: .75rem 0 }
+  #guide li { padding: .18rem 0 }
+}
+@media (max-height: 360px) and (min-width: 540px) {
+  #overlay .guide-head button { padding: .35rem }
+  #overlay #guide p { font-size: .99rem }
+  #guide .guide-columns { margin: .45rem 0 }
+  #guide ul { margin-top: .18rem }
+  #guide li { font-size: 1rem; padding: .08rem 0 }
+}
+@media (prefers-reduced-motion: reduce) {
+  #notice { animation: none }
+  #aperture, #hit { transform: none !important }
+}
+
+dialog {
+  max-width: min(28rem, 90vw);
+  color: var(--paper);
+  background: var(--ink);
+  border: none;
+  border-left: .3rem solid var(--signal);
+  padding: 1.8rem;
+}
+dialog::backdrop { background: #06121bc9 }
+dialog h2 { margin: 0; text-transform: uppercase; font-weight: 800 }
+dialog p { font-size: 1.15rem; line-height: 1.35 }
+dialog button {
+  padding: .7rem 1.2rem;
+  color: var(--ink);
+  background: var(--signal);
+  text-transform: uppercase;
+  font-weight: 700;
+}
