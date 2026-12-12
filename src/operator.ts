@@ -108,6 +108,14 @@ export class Operator {
       arm = add(center, mul(side, this.offset))
       limit = boomFraction(physics, eye, arm)
     }
+    // As the feet pass a roof edge, test the boom from the landing spot.
+    // Ease toward the expected clearance without relaxing the current sweep.
+    const arrival = this.motion.roofArrival
+    if (arrival && time < arrival.at + .62 && !this.firstPerson && aim < .1) {
+      const t = Math.min(1, (time - arrival.at) / .38)
+      const reach = boomFraction(physics, add(arrival.p, [0, 1.65, 0]), arm)
+      limit = Math.min(limit, lerp(1, Math.max(reach, 1.4 / back), t * t * (3 - 2 * t)))
+    }
     this.reach = Math.min(limit, lerp(this.reach, 1, ease))
     const clearance = this.reach * back
     player.firstPerson = this.firstPerson || clearance < (player.firstPerson ? 1.26 : .91)

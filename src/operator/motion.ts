@@ -21,6 +21,7 @@ interface Hook {
   anchor: Anchor
   normal: V3
   crest: number
+  roof?: V3
   over: boolean
 }
 
@@ -33,6 +34,7 @@ export class Motion {
   private wet = false
   private harborHint = false
   landing = 0
+  roofArrival?: { at: number; p: V3 }
 
   // Acquire after the view update so a quick turn and a grapple in the same
   // frame use exactly the same sight line as a pulse.
@@ -53,16 +55,20 @@ export class Motion {
       }
       const anchor = new Anchor(hit)
       let crest = body.size[1] / 2
+      let roof: V3 | undefined
       // On an outside wall, find the actual roof or setback at this bay.
       // Aim just above the parapet before trying to cross the edge.
       if (body.building && !body.dynamic && Math.abs(normal[1]) < .5) {
         const above = sub(hit.p, mul(normal, .86))
         above[1] += 50
-        const roof = physics.ray(above, [0, -1, 0], 51, b =>
+        const deck = physics.ray(above, [0, -1, 0], 51, b =>
           b.building === body.building && b.kind === 'slab' && !b.dynamic)
-        if (roof) crest = Math.max(crest, roof.p[1] + .74 - body.p[1])
+        if (deck && deck.p[1] + .74 > body.p[1] + crest) {
+          roof = deck.p
+          crest = roof[1] + .74 - body.p[1]
+        }
       }
-      this.hook = { anchor, normal, crest, over: false }
+      this.hook = { anchor, normal, crest, roof, over: false }
       player.grapple = anchor.p
     }
     this.retry = .13
@@ -88,7 +94,10 @@ export class Motion {
       // Route the feet above the lip, then steer in onto the roof. Leave
       // room for the overhanging rail deck on the approach to a moving car.
       anchor.p[1] = Math.min(top, Math.max(anchor.p[1], player.p[1] + 1.9))
-      hook.over ||= player.p[1] >= top - .08
+      if (!hook.over && player.p[1] >= top - .08) {
+        hook.over = true
+        if (hook.roof) this.roofArrival = { at: world.time, p: hook.roof }
+      }
       const offset = hook.over ? -1.02 : body.kinematic ? 1.65 : .85
       goal[0] = anchor.p[0] + normal[0] * offset
       goal[2] = anchor.p[2] + normal[2] * offset
@@ -142,6 +151,7 @@ export class Motion {
     this.jumpBuffer = input.pressed.has('Space') ? .14 : this.jumpBuffer - dt
     const jumped = this.jumpBuffer > 0 && (this.grace > 0 || this.hook)
     if (jumped) {
+      this.roofArrival = undefined
       if (this.hook) {
         player.v = add(player.v, mul(forward(player.yaw, 0), 5))
         player.v[1] = Math.max(11, player.v[1])

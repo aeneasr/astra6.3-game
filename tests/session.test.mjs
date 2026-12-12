@@ -87,6 +87,25 @@ test('the player can grapple onto the train, ride it and jump on the roof', () =
   assert.ok(player.grounded && Math.abs(player.p[1] - roof) < 0.1)
 })
 
+test('a roof grapple keeps the third-person camera steady through landing', () => {
+  const { world, input, advance } = play()
+  const { player, camera } = world
+  input.dx = -19
+  input.dy = -146 // Aim at the tower roof above the train.
+  input.down.add('KeyF')
+  advance(tick) // Exclude the initial mouse turn.
+  let peak = 0
+  for (let i = 0; i < Math.round(3 / tick); i++) {
+    const eye = [...camera.p]
+    advance(tick)
+    assert.equal(player.firstPerson, false)
+    peak = Math.max(peak, dist(eye, camera.p))
+  }
+  assert.ok(player.grounded && player.p[1] > 30)
+  // The climb moves the player about 0.31 m per tick at full speed.
+  assert.ok(peak < 0.5, `The camera moved ${peak.toFixed(3)} m in one tick`)
+})
+
 test('a tag derails the train and the tether tows a grounded car without throwing it', () => {
   const { world, input, advance, aim, nearest } = play()
   const train = world.cells.find(cell => cell.kind === 'train')
