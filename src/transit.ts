@@ -86,28 +86,50 @@ function unlock(world: World, cell: Recovery) {
   world.physics.events.push({ type: 'message', p: [...cell.p], power: 1, text: names[cell.kind] + ' released' })
 }
 
-function recover(world: World, cell: Recovery, dt: number) {
-  cell.age += dt
+function drift(world: World, cell: Recovery, dt: number) {
   if (cell.age > cell.nextCheck) {
     cell.goal = landing(world, cell, cell.age - dt <= cell.flight)
     cell.nextCheck = cell.age + .44
   }
   const [x, , z] = cell.goal
   const target: V3 = [x, 1.27 + .14 * Math.sin(3.6 * world.time) + floodHeight(world, x, z), z]
-  const t = cell.age / cell.flight
-  if (t <= 1) {
+  if (cell.age <= cell.flight) {
     // Let the cell clear the ledge before it descends to street level.
-    cell.trail.push(cell.p)
-    if (cell.trail.length > 23) cell.trail.shift()
+    const t = cell.age / cell.flight
     cell.p = mix3(cell.origin, target, 1 - (1 - t) ** 2)
     const arc = cell.kind === 'gate' ? 1.4 : 2.9
     cell.p[1] = lerp(cell.origin[1], target[1], t * t * (3 - 2 * t)) + arc * Math.sin(t * Math.PI)
   } else {
-    if (cell.trail.length) cell.trail.shift()
     cell.p = mix3(cell.p, target, 1 - Math.exp(-5 * dt))
   }
-  const chest = add(world.player.p, [0, 1.17, 0])
+}
+
+function recover(world: World, cell: Recovery, dt: number) {
+  const { player } = world
+  const chest = add(player.p, [0, 1.17, 0])
+  const reeling = player.reeling === cell
+  const previous = cell.p
+  cell.age += dt
+  if (reeling) {
+    const distance = dist(cell.p, chest)
+    const travel = 23 * dt
+    cell.p = mix3(cell.p, chest, distance > travel ? travel / distance : 1)
+    player.tether = cell.p
+    // Interrupt the ejection arc. On release the cell settles where it was
+    // held and checks for obstructions before descending to the pavement.
+    cell.age = Math.max(cell.age, cell.flight + dt)
+    cell.nextCheck = cell.age
+    cell.goal = [clamp(cell.p[0], -67, 67), 1.27, clamp(cell.p[2], -68, 68)]
+  } else drift(world, cell, dt)
+  if (reeling || cell.age <= cell.flight) {
+    cell.trail.push(previous)
+    if (cell.trail.length > 23) cell.trail.shift()
+  } else if (cell.trail.length) cell.trail.shift()
   if (dist(chest, cell.p) <= 3.8) {
+    if (reeling) {
+      player.reeling = undefined
+      player.tether = null
+    }
     cell.collected = true
     world.physics.events.push({ type: 'pickup', p: [...cell.p], power: 1.4, text: names[cell.kind], color: amber })
     if (world.cells.every(c => c.collected)) {

@@ -10,8 +10,8 @@ export const districtX = 70 - radius
 export const districtZ = 72 - radius
 
 // Loose chips must not block the camera, pin the player or become moving stairs.
-function blocks(b: Body) {
-  return b.kind !== 'rubble' || (b.mass >= 180 && len(b.v) < 3)
+export function blocks(b: Body) {
+  return b.solid && (b.kind !== 'rubble' || (b.mass >= 180 && len(b.v) < 3))
 }
 
 // The closest point on the vertical capsule segment to an oriented box.

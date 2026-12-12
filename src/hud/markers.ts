@@ -22,7 +22,7 @@ function objectives(world: World, carryingPod: boolean) {
     for (const cell of world.cells) {
       if (cellVisible(cell)) targets.push({
         p: cell.p, name: cell.kind + (cell.free ? ' cell' : ''),
-        symbol: cell.free ? 'free' : 'sealed', priority: cell.free ? 1 : 0,
+        symbol: cell.free ? 'free' : 'sealed', priority: world.player.reeling === cell ? 2 : cell.free ? 1 : 0,
       })
     }
   }
@@ -86,6 +86,8 @@ export class Markers {
       const compact = w < 531 || h < 521
       let top = left < (compact ? 255 : 420) || (touch && right < 140) ? (compact ? 83 : 117) : 39
       if (notice && Math.abs(x) < 225) top = Math.max(top, h * .15 + 62, 125)
+      // On narrow phones the clock stacks below the pause button.
+      if (touch && w <= 372) top = Math.max(top, notice ? 195 : right < 90 ? 142 : 0)
       const bottom = touch ? (Math.min(left, right) < 170 ? Math.min(h - 104, 231) : 39)
         : right < 300 ? 130 : 70
       const safeY = clamp(y + h / 2, top, h - bottom)
@@ -103,7 +105,7 @@ export class Markers {
       }
       if (edge) arrow.style.transform = `rotate(${Math.atan2(y, x)}rad)`
       // Fade the diamond as the sights line up, keeping the distance readable.
-      diamond.style.opacity = String(clamp((center - 17) / 25, 0, 1))
+      diamond.style.opacity = String(clamp((center - 17) / (target.symbol === 'ring' ? 10 : 25), 0, 1))
       label.style.bottom = Math.abs(x) < 70 && Math.abs(y) < 65
         ? Math.max(24, y + 23) + 'px' : ''
       targets.push({ target, node, label, edge, center, meters, x: left, y: safeY })

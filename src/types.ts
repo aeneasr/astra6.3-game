@@ -130,6 +130,7 @@ export interface Player {
   aim: number
   grapple: V3 | null
   tether: V3 | null
+  reeling?: Cell
   firing: boolean
   firstPerson: boolean
 }
@@ -152,6 +153,7 @@ export interface Cell {
 
 export interface AirliftState {
   phase: 'inbound' | 'ready' | 'hoist' | 'depart'
+  elapsed: number
   pod: Body
   target: V3
   helicopter: V3

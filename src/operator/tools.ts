@@ -1,8 +1,11 @@
 import { emitter } from '../hero'
-import { add, clamp, cross, dist, forward, len, mul, norm, sub } from '../math'
+import { add, clamp, cross, dist, dot, forward, len, mul, norm, sub } from '../math'
 import { limit } from '../physics/contact'
-import { tagLimit, tools, type Body, type Hit, type Input, type V3, type World } from '../types'
+import { tagLimit, tools, type Body, type Cell, type Hit, type Input, type V3, type World } from '../types'
 import { Anchor } from './anchor'
+import { blocks } from './collision'
+
+const tetherRange = 60
 
 interface Pulse {
   p: V3
@@ -26,11 +29,41 @@ function movable(b: Body) {
     b.kind !== 'gate' && b.kind !== 'slab'
 }
 
+// Cells are collectibles and have no rigid body. Give the marker a small
+// aiming margin at a distance, while preserving a direct hit on a nearer car.
+function sightCell(world: World, hit: Hit | null) {
+  const { camera } = world
+  const view = forward(camera.yaw, camera.pitch)
+  let nearest = hit && movable(hit.body) ? hit.distance : Infinity
+  let target: Cell | undefined
+  for (const cell of world.cells) {
+    if (!cell.free || cell.collected) continue
+    const offset = sub(cell.p, camera.p)
+    const depth = dot(offset, view)
+    if (depth <= 0 || depth >= nearest || len(cross(offset, view)) > .65 + .024 * depth) continue
+    nearest = depth
+    target = cell
+  }
+  return target
+}
+
+function pathBlocked(world: World, from: V3, cell: Cell) {
+  const path = sub(cell.p, from)
+  return world.physics.ray(from, norm(path), len(path) - .3, blocks)
+}
+
+function reelLimit(world: World, cell: Cell, checkSight = false) {
+  const { p } = world.player
+  if (dist(p, cell.p) > tetherRange) return `Move within ${tetherRange} m to reel in the cell`
+  if (pathBlocked(world, add(p, [0, 1.17, 0]), cell) ||
+      (checkSight && pathBlocked(world, world.camera.p, cell))) return 'Clear a path to the cell'
+}
+
 export class Toolkit {
   private pulses: Pulse[] = []
   private links: Tag[] = []
   private held: Anchor | null = null
-  private lostGrip = false
+  private waitForRelease = false
   private chain = 0
   private nextBlast = 0
 
@@ -111,9 +144,22 @@ export class Toolkit {
     }
   }
 
-  private catchBody(world: World) {
+  private grab(world: World) {
     const { physics, player, camera } = world
-    let hit = sight(world, 60)
+    let hit = sight(world, tetherRange)
+    const cell = sightCell(world, hit)
+    if (cell) {
+      const hint = reelLimit(world, cell, true)
+      if (hint) return hint
+      player.reeling = cell
+      player.tether = cell.p
+      player.kick = .2
+      // Transit clears the grip on pickup. Do not grab the next object
+      // through the gap until the player releases the button.
+      this.waitForRelease = true
+      physics.events.push({ type: 'tether', p: cell.p, power: 1, text: 'cell' })
+      return
+    }
     if (hit && !movable(hit.body) && (hit.body.kind === 'train' || hit.body.kind === 'slab')) {
       return 'Too heavy for the tether'
     }
@@ -121,14 +167,14 @@ export class Toolkit {
     if (!hit || !movable(hit.body)) {
       for (const [x, y] of [[0, -.024], [-.024, 0], [.024, 0], [0, .024]]) {
         const ray = forward(camera.yaw + x, camera.pitch + y)
-        const near = physics.ray(camera.p, ray, 60)
+        const near = physics.ray(camera.p, ray, tetherRange)
         if (near && movable(near.body)) {
           hit = near
           break
         }
       }
     }
-    if (!hit || !Number.isFinite(hit.body.hp)) return 'Aim at a car or loose object'
+    if (!hit || !Number.isFinite(hit.body.hp)) return 'Aim at a car, debris or a released cell'
     if (!movable(hit.body)) return 'Too heavy for the tether'
     this.held = new Anchor(hit)
     physics.release(hit.body)
@@ -175,9 +221,15 @@ export class Toolkit {
   }
 
   release(world: World, input?: Input) {
+    const { player, camera, physics } = world
+    if (player.reeling) {
+      physics.events.push({ type: 'release', p: player.reeling.p, text: 'cell', power: .25 })
+      player.reeling = undefined
+      player.tether = null
+      return
+    }
     const body = this.held?.body
     if (!body) return
-    const { player, camera, physics } = world
     const launch = input && player.tool === 'tether' && body.kind !== 'train'
     player.tether = null
     this.held = null
@@ -206,7 +258,7 @@ export class Toolkit {
     player.cooldown = Math.max(0, player.cooldown - dt)
     player.kick *= Math.exp(-13 * dt)
     player.firing = input.down.has('Mouse0') || input.pressed.has('Mouse0')
-    if (!player.firing || player.tool !== 'tether') this.lostGrip = false
+    if (!player.firing || player.tool !== 'tether' || input.pressed.has('Mouse0')) this.waitForRelease = false
     const digit = tools.findIndex((_, i) => input.pressed.has('Digit' + (i + 1)))
     const wheel = (tools.indexOf(player.tool) + Math.sign(input.wheel) + tools.length) % tools.length
     const selected = tools[digit < 0 ? wheel : digit]
@@ -217,7 +269,14 @@ export class Toolkit {
     }
     this.advance(world, dt)
     this.trigger(world, input, dt)
-    if (player.firing && !player.cooldown && !this.held && !this.lostGrip) {
+    if (player.reeling) {
+      const pulling = player.firing && selected === 'tether'
+      const hint = pulling && reelLimit(world, player.reeling)
+      if (!pulling || hint) this.release(world)
+      if (hint) physics.events.push({ type: 'hint', p: player.p, power: 1, text: hint })
+      return
+    }
+    if (player.firing && !player.cooldown && !this.held && !this.waitForRelease) {
       let hint: string | undefined
       if (selected === 'pulse') this.pulse(world)
       else if (selected === 'tag') {
@@ -226,7 +285,7 @@ export class Toolkit {
         else if (!hit) hint = 'Aim at a surface'
         else this.tag(world, hit)
       } else {
-        hint = this.catchBody(world)
+        hint = this.grab(world)
       }
       if (hint) {
         player.cooldown = .13
@@ -239,7 +298,7 @@ export class Toolkit {
       const { body } = this.held
       if (body.dead || !player.firing || selected !== 'tether') {
         // A broken object should not make the tether grab whatever was behind it.
-        this.lostGrip = body.dead && player.firing
+        this.waitForRelease = body.dead && player.firing
         this.release(world, input)
       } else if (body.kind === 'train') {
         this.tow(world, this.held, dt)

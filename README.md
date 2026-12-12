@@ -1,21 +1,28 @@
 # Breakwater
 
-[Play Breakwater on GitHub Pages](https://aeneasr.github.io/astra6.3-game/)
+[Play on GitHub Pages](https://aeneasr.github.io/astra6.3-game/) · [Download for offline play](https://aeneasr.github.io/astra6.3-game/Breakwater.zip)
 
 Recover three power cells in a coastal district. The train moves, the tide rises,
 and buildings fall when they lose support. Choose your route. You can climb the
 stairs, grapple to the roof, or break an opening in a wall.
 
+[![A pulse breaks the elevated track as a freight train crosses the wet street.](public/breakwater.jpg)](https://aeneasr.github.io/astra6.3-game/)
+
 ## Play
 
-Use a browser with WebGL 2 and graphics acceleration. To play offline,
-[download the game](https://aeneasr.github.io/astra6.3-game/Breakwater.zip),
-extract `Breakwater.html` and open it in your browser. You can also build
-this single file from source.
+Use a browser with WebGL 2 and graphics acceleration. For offline play,
+extract `Breakwater.html` from the ZIP and open it in your browser.
+You can also build this single file from source.
 
-Hold the right mouse button and move the mouse to look around. The first
-click or key press enables sound. If the browser keeps the pointer visible,
-drag to turn. Press **H** for the field guide.
+Click to fire a pulse at the elevated track. Move the mouse to look around.
+The first click or key press enables sound. If the browser keeps the pointer
+visible, hold the right mouse button and drag to turn. Press **H** for the
+field guide.
+
+Find the gold markers on Lumen Tower, the freight train and the floodgate.
+Free each cell and move close to it. You can also select the tether with
+**3** and hold the left mouse button to pull a free cell towards you.
+You need a clear path to the cell.
 
 | Action | Control |
 | --- | --- |
@@ -39,10 +46,11 @@ On a touch screen, drag on the left to move and on the right to look.
 Push the stick to its edge to sprint. Tap a tool to select it. You can
 drag on the tool button while you use it. The pause menu has more controls.
 
-Find the gold markers on Lumen Tower, the freight train and the floodgate.
-Free each cell and move close to it. Try attaching a tag to a car, throwing
-the car at the gate and triggering the tag in flight. You can keep exploring
-after recovery. Damage lasts until you rebuild or reload.
+## Try another route
+
+Attach a tag to a car, throw the car at the gate and trigger the tag in
+flight. You can keep exploring after recovery. Damage lasts until you
+rebuild or reload.
 
 The recovery result shows your time and how many objects broke. The timer
 starts when you move or use a tool. Slow motion counts toward your time.

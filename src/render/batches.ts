@@ -1,4 +1,4 @@
-import { add, dist, IDENTITY, qmul, rotate } from '../math'
+import { add, clamp, dist, IDENTITY, qmul, rotate } from '../math'
 import type { Body, Frame, Part, Shape, V3, World } from '../types'
 import { aircraftMeshes } from '../aircrew/meshes'
 import { streetMeshes } from '../streets/meshes'
@@ -80,7 +80,7 @@ class Batch {
     gl.bindVertexArray(null)
   }
 
-  append(src: Float32Array, offset: number, damage = 0) {
+  append(src: Float32Array, offset: number, damage = 0, scale = 1) {
     if (this.cursor === this.data.length) {
       const grow = new Float32Array(this.cursor * 2)
       grow.set(this.data)
@@ -88,6 +88,11 @@ class Batch {
     }
     const start = this.cursor
     for (let i = 0; i < STRIDE; i++) this.data[start+i] = src[offset+i]
+    if (scale < 1) {
+      this.data[start+8] *= scale
+      this.data[start+9] *= scale
+      this.data[start+10] *= scale
+    }
     // Keep the material ID integral and use the lower half of its fractional
     // range for damage. Health can change independently of the cached pose.
     this.data[start+3] += damage * .5
@@ -206,7 +211,11 @@ export class Batches {
     const nearCaster = software ? .36 : .045
     const farCaster = software ? 2.15 : .24
     const skyCaster = software ? .85 : .11
-    const submit = (data: Float32Array, i: number, shadows: Casters | undefined, damage = 0) => {
+    // End the cutaway behind the operator. A tree in front of the player
+    // must still be visible as an obstacle when aiming.
+    const eye = add(world.player.p, [0,1.65,0])
+    const reach = world.player.firstPerson ? 0 : clamp(dist(p,eye)-1.8, 0, 1.8)
+    const submit = (data: Float32Array, i: number, shadows: Casters | undefined, damage = 0, tree = false) => {
       const x = data[i], y = data[i+1], z = data[i+2]
       const mesh = data[i+16], radius = data[i+17], thickness = data[i+18]
       const dx = x-p[0], dy = y-p[1], dz = z-p[2]
@@ -216,7 +225,16 @@ export class Batches {
         && Math.abs(r[0]*dx + r[1]*dy + r[2]*dz) < sx*depth + rx*radius
         && Math.abs(u[0]*dx + u[1]*dy + u[2]*dz) < sy*depth + ry*radius) {
         const detail = radius < lowDetail*unit ? coarse[mesh] : mesh
-        scene[detail].append(data, i, damage)
+        // A jumping camera can pass through a crown. Clear a short sight
+        // line by tapering nearby sprigs and branches only in the scene.
+        // Keep full shadows and the solid trunk in first-person view.
+        let scale = 1
+        if (mesh === shapes.spray || (tree && reach > 0)) {
+          const t = clamp(depth, 0, reach)
+          const gap = Math.hypot(dx-f[0]*t, dy-f[1]*t, dz-f[2]*t)
+          scale = Math.min(1, (gap-1)/(.85*radius))
+        }
+        if (scale > .01) scene[detail].append(data, i, damage, scale)
       }
       if (!shadows || thickness < nearCaster || data[i+3] === materials.water) return
       if (near.contains(x, y, z, radius)) {
@@ -237,10 +255,11 @@ export class Batches {
     for (const body of world.physics.bodies) {
       if (body.dead) continue
       const damage = body.hp < body.maxHp ? 1 - body.hp/body.maxHp : 0
+      const tree = body.kind === 'tree'
       if (body.dynamic || body.kinematic) {
         for (const part of body.parts) {
           pack(scratch, 0, labels, part, body)
-          submit(scratch, 0, live, damage)
+          submit(scratch, 0, live, damage, tree)
         }
         continue
       }
@@ -250,7 +269,7 @@ export class Batches {
         for (let i = 0; i < body.parts.length; i++) pack(data, RECORD*i, labels, body.parts[i], body)
         this.cache.set(body, data)
       }
-      for (let i = 0; i < data.length; i += RECORD) submit(data,i,stationary,damage)
+      for (let i = 0; i < data.length; i += RECORD) submit(data,i,stationary,damage,tree)
     }
   }
 }

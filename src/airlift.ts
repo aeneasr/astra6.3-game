@@ -1,6 +1,6 @@
 import { drawHelicopter, podParts } from './aircrew'
-import { drawRig, radius } from './airlift/markers'
-import { add, axisAngle, clamp, dist, euler, lerp, mix3, mul, norm, qmul, rotate, sub } from './math'
+import { drawRig, liftingEye, radius } from './airlift/markers'
+import { add, axisAngle, clamp, dist, euler, IDENTITY, lerp, mix3, mul, norm, qmul, rotate, sub } from './math'
 import { floodHeight } from './transit/water'
 import type { AirliftState, Body, Frame, Input, Q4, V3, World } from './types'
 
@@ -8,7 +8,6 @@ export const airliftTiming = { approach: 3, descent: 2.5, latch: .48, hoist: 3.3
 const { approach, descent, latch, hoist, departure } = airliftTiming
 const west = -43
 const tideStreet = -37
-const eye: V3 = [0, .95, 0]
 const up: V3 = [0, 1, 0]
 const directions: V3[] = [up, [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]]
 
@@ -69,8 +68,11 @@ function blendRotation(from: Q4, to: Q4, t: number): Q4 {
   return [q[0] / length, q[1] / length, q[2] / length, q[3] / length]
 }
 
+function cableTilt(axis: V3) {
+  return axisAngle([-axis[2], 0, axis[0]], Math.acos(clamp(-axis[1], -1, 1)))
+}
+
 export class Airlift {
-  private elapsed = 0
   private ground = 0
   private check = 0
   private blocked = 0
@@ -87,7 +89,7 @@ export class Airlift {
     this.ground = target[1]
     this.blocked = this.check = 0
     const job: AirliftState = {
-      phase: 'inbound', pod: deploy(this.world), target, helicopter: add(target, [98, 36, 0]),
+      phase: 'inbound', elapsed: 0, pod: deploy(this.world), target, helicopter: add(target, [98, 36, 0]),
     }
     this.world.airlift = job
     this.enter(job, 'inbound')
@@ -95,7 +97,7 @@ export class Airlift {
 
   private enter(job: AirliftState, phase: AirliftState['phase']) {
     job.phase = phase
-    this.elapsed = 0
+    job.elapsed = 0
     const p = phase === 'hoist' ? job.pod.p : job.helicopter
     this.world.physics.events.push({ type: 'airlift', text: phase, p: [...p], power: 1 })
   }
@@ -111,13 +113,13 @@ export class Airlift {
   private fly(job: AirliftState) {
     const { time } = this.world
     const { target, phase } = job
-    const arrive = phase === 'inbound' ? clamp(this.elapsed / (approach + 1.7), 0, 1) : 1
+    const arrive = phase === 'inbound' ? clamp(job.elapsed / (approach + 1.7), 0, 1) : 1
     const incoming = (1 - arrive) ** 2 * (1 + arrive * .65)
-    const depart = phase === 'depart' ? this.elapsed / departure : 0
+    const depart = phase === 'depart' ? job.elapsed / departure : 0
     const outgoing = depart * depart
     // Bank across the waterfront only after clearing the eastern buildings.
     const offshore = ease((depart - .64) / .56)
-    const turn = phase === 'hoist' ? ease(this.elapsed / hoist) : phase === 'depart' ? 1 : 0
+    const turn = phase === 'hoist' ? ease(job.elapsed / hoist) : phase === 'depart' ? 1 : 0
     const bank = Math.sin(Math.PI * turn)
     job.helicopter = add(target, [
       98 * incoming + 168 * outgoing + .43 * Math.sin(time * 1.23),
@@ -128,7 +130,7 @@ export class Airlift {
     const yaw = Math.PI * (.5 - turn) - .21 * ease((depart - .57) * 4)
     this.attitude = euler(pitch, yaw, .16 * bank + .03 * Math.cos(time * 1.37))
     this.winch = add(job.helicopter, rotate(this.attitude, [0, -1.62, 0]))
-    const lower = phase === 'inbound' ? ease((this.elapsed - approach) / descent) : 1
+    const lower = phase === 'inbound' ? ease((job.elapsed - approach) / descent) : 1
     const tip = add(target, [.32 * Math.sin(2.6 * time), 2.6 + .22 * Math.cos(time * 2), .33 * Math.cos(1.7 * time)])
     this.hook = mix3(add(this.winch, [0, -.38, 0]), tip, lower)
   }
@@ -168,21 +170,22 @@ export class Airlift {
   private lift(job: AirliftState, previousWinch: V3, dt: number) {
     const { pod } = job
     const air = job.phase === 'depart'
-    if (job.phase === 'inbound' || (!air && this.elapsed < latch)) {
-      if (job.phase === 'inbound') this.velocity[1] -= 16 * dt
+    if (job.phase === 'inbound' || (!air && job.elapsed < latch)) {
+      this.velocity[1] -= 16 * dt
       this.velocity = mul(this.velocity, Math.exp(-7 * dt))
       pod.p = add(pod.p, mul(this.velocity, dt))
       pod.p[1] = Math.max(pod.p[1], job.target[1] + .58)
-      pod.q = blendRotation(pod.q, [0, 0, 0, 1], 1 - Math.exp(-8 * dt))
+      const alignment = job.phase === 'hoist' ? cableTilt(norm(sub(pod.p, this.winch))) : IDENTITY
+      pod.q = blendRotation(pod.q, alignment, 1 - Math.exp(-8 * dt))
       if (job.phase === 'hoist') {
-        this.hook = mix3(this.hook, add(pod.p, rotate(pod.q, eye)), ease(this.elapsed / latch))
+        this.hook = mix3(this.hook, liftingEye(pod), ease(job.elapsed / latch))
       }
       return
     }
     // A shortening line constrains the load. Aircraft acceleration produces
     // real swing, which decays under drag as the pilot levels out.
     if (!this.lineLength) this.lineLength = dist(this.winch, pod.p)
-    const fraction = air ? 1 : ease((this.elapsed - latch) / (hoist - latch))
+    const fraction = air ? 1 : ease((job.elapsed - latch) / (hoist - latch))
     const length = lerp(this.lineLength, 5.32, fraction)
     this.velocity[1] -= 16 * dt
     const old = pod.p
@@ -194,9 +197,8 @@ export class Airlift {
     // swing the load up towards the tail rotor as the aircraft gains speed.
     const motion = mix3(sub(this.winch, previousWinch), sub(pod.p, old), Math.exp(-1.22 * dt))
     this.velocity = mul(motion, 1 / dt)
-    const tilt = axisAngle([-axis[2], 0, axis[0]], Math.acos(clamp(-axis[1], -1, 1)))
-    pod.q = qmul(tilt, euler(0, fraction * .37, 0))
-    this.hook = add(pod.p, rotate(pod.q, eye))
+    pod.q = qmul(cableTilt(axis), euler(0, fraction * .37, 0))
+    this.hook = liftingEye(pod)
   }
 
   step(input: Input, dt: number) {
@@ -207,10 +209,10 @@ export class Airlift {
     }
     const job = this.world.airlift
     if (!job) return
-    this.elapsed += dt
-    if (job.phase === 'inbound' && this.elapsed >= approach + descent) this.enter(job, 'ready')
-    if (job.phase === 'hoist' && this.elapsed >= hoist) this.enter(job, 'depart')
-    if (job.phase === 'depart' && this.elapsed >= departure) return this.finish(job, true)
+    job.elapsed += dt
+    if (job.phase === 'inbound' && job.elapsed >= approach + descent) this.enter(job, 'ready')
+    if (job.phase === 'hoist' && job.elapsed >= hoist) this.enter(job, 'depart')
+    if (job.phase === 'depart' && job.elapsed >= departure) return this.finish(job, true)
     job.target[1] = Math.max(this.ground, floodHeight(this.world, job.target[0], job.target[2]))
     const previousWinch = this.winch
     this.fly(job)
@@ -225,6 +227,6 @@ export class Airlift {
     const job = this.world.airlift
     if (!job) return
     drawHelicopter(frame, job.helicopter, this.attitude, this.world.time)
-    drawRig(this.world, frame, job, this.winch, this.hook, this.elapsed)
+    drawRig(this.world, frame, job, this.winch, this.hook)
   }
 }

@@ -3,6 +3,8 @@ import { add, clamp, dist, dot, len, mul, norm, rotate, sub } from './math'
 import { boomFraction } from './operator/collision'
 import type { Body, Camera, Input, Physics, V3, World } from './types'
 
+const minimumDistance = 4.5
+
 interface Flight {
   car: Body
   direction: V3
@@ -26,26 +28,26 @@ function chaseArm(physics: Physics, car: Body, direction: V3) {
   // Only trunks are solid. Approximate each crown with a sphere scaled
   // to the tree, and test the full line from vehicle to camera.
   const trees = physics.query(add(car.p, mul(car.v, 0.15)), [36, 36, 36]).filter(b => b.kind === 'tree')
-  function blocked(arm: V3) {
-    let score = 0
+  function clearViews(arm: V3) {
+    let visible = 0
     for (const t of [0.055, 0.11, 0.165, 0.22, 0.275]) {
       const p = add(car.p, mul(car.v, t))
       p[1] -= 8 * t * t
       const reach = boomFraction(physics, p, arm, car)
-      if (reach * len(arm) < 4.5) return score + 5
-      for (const tree of trees) {
+      if (reach * len(arm) < minimumDistance) break
+      const covered = trees.some(tree => {
         const height = tree.size[1]
         const crown = sub(add(tree.p, rotate(tree.q, [0, height * 0.32, 0])), p)
         const along = clamp(dot(crown, arm) / dot(arm, arm), 0, reach)
-        if (dist(crown, mul(arm, along)) < height * 0.42) score++
-      }
+        return dist(crown, mul(arm, along)) < height * 0.42
+      })
+      if (!covered) visible++
     }
-    return score
+    return visible
   }
   const preferred = add(behind, offset)
   const alternate = sub(behind, offset)
-  const score = blocked(preferred)
-  return score && blocked(alternate) < score ? alternate : preferred
+  return clearViews(preferred) >= clearViews(alternate) ? preferred : alternate
 }
 
 /** Optional chase view. Only aimed throws supply the vehicle on release. */
@@ -78,6 +80,14 @@ export class VehicleFollow {
     if ((!flight.view && (contact || stopped)) || flight.age > 2.2) return this.stop()
     // Let a throw travel a few metres before cutting away from the player.
     if (flight.age < 0.066) return
+    // A pole can catch the corner of a tumbling car. When the path up to
+    // one car length ahead is crowded, wait for the first contact to resolve.
+    if (!flight.view && flight.age < 0.16) {
+      const length = Math.max(...car.size)
+      const ahead = mul(direction, length / 2)
+      const span: V3 = [length + Math.abs(ahead[0]), length + Math.abs(ahead[1]), length + Math.abs(ahead[2])]
+      if (physics.query(add(car.p, mul(ahead, 0.5)), span).some(b => b !== car)) return
+    }
 
     // Let a ricochet play out briefly. Keep the last clear angle on the
     // impact site, widening it a little as fragments spread.
@@ -88,7 +98,7 @@ export class VehicleFollow {
       Object.assign(camera, flight.view)
     } else {
       const reach = boomFraction(physics, car.p, arm, car)
-      if (reach * len(arm) < 4.5 || car.p[1] + arm[1] * reach < world.waterLevel + 0.5) return this.stop()
+      if (reach * len(arm) < minimumDistance || car.p[1] + arm[1] * reach < world.waterLevel + 0.5) return this.stop()
       camera.p = add(car.p, mul(arm, reach))
       const look = sub(add(car.p, mul(direction, 1.1)), camera.p)
       camera.yaw = Math.atan2(look[0], -look[2])

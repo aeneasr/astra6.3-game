@@ -1,10 +1,11 @@
+import { airliftTiming } from './airlift'
 import { clamp, dot, forward, norm, sub } from './math'
 import { slowRate, tagLimit, tools, type Body, type Cell, type EventType, type Input, type UIState, type World } from './types'
 import { bindControls } from './hud/controls'
 import { layout } from './hud/layout'
 import { Markers } from './hud/markers'
 
-const priority = { hint: 0, message: 1, pickup: 2, complete: 3 }
+const priority = { hint: 0, message: 1, airlift: 1, pickup: 2, complete: 3 }
 const toolActions = new Set<EventType>(['switch', 'pulse', 'tag', 'trigger', 'tether', 'release'])
 const playKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'AltLeft', 'AltRight', 'Space', 'KeyE', 'KeyK', 'Mouse0']
 
@@ -23,7 +24,7 @@ function broken(world: World) {
 }
 
 function recoveryTip(remaining: Cell[]) {
-  if (remaining.some(cell => cell.free)) return 'Move close to collect a cell'
+  if (remaining.some(cell => cell.free)) return 'Move close or use the tether'
   if (remaining.length === 2) return `Hit the ${remaining[0].kind} and ${remaining[1].kind}`
   if (remaining.length === 1) {
     if (remaining[0].kind === 'train') return 'Hit the train or tracks'
@@ -121,7 +122,7 @@ export class Hud {
         case 'airlift':
           if (event.text === 'inbound') {
             this.noticeTime = 0
-            this.notify('message', 'Airlift inbound', 'Move the orange pod to the cyan ring')
+            this.notify('airlift', 'Airlift inbound', 'Move the orange pod to the cyan ring')
           } else if (event.text === 'success') {
             this.airlifted = true
             this.notify('complete', 'Airlift complete', 'Rescue pod recovered')
@@ -179,13 +180,15 @@ export class Hud {
     h.count.hidden = complete
     text(h.count.firstElementChild!, String(world.cells.length - remaining.length))
     text(h.job.lastElementChild!, airlift ? 'Cancel' : 'Airlift')
-    if (airlift) {
-      const secured = airlift.pod.kinematic
-      text(h.goal, secured ? 'Pod secured' : 'Airlift')
-      if (secured) {
-        text(h.advice, airlift.phase === 'inbound' ? 'Helicopter inbound'
-          : airlift.phase === 'hoist' ? 'Lifting pod' : 'Helicopter departing')
-      } else if (player.tool !== 'tether') {
+    if (airlift?.pod.kinematic) {
+      const { phase, elapsed } = airlift
+      const attaching = phase === 'inbound' || (phase === 'hoist' && elapsed < airliftTiming.latch)
+      text(h.goal, attaching ? 'Securing pod' : 'Pod secured')
+      if (attaching) text(h.advice, phase === 'inbound' ? 'Helicopter inbound' : 'Attaching cable')
+      else text(h.advice, phase === 'hoist' ? 'Lifting pod' : 'Helicopter departing')
+    } else if (airlift) {
+      text(h.goal, 'Airlift')
+      if (player.tool !== 'tether') {
         text(h.advice, touch ? 'Select the tether' : 'Press 3 to select the tether')
       } else if (carryingPod) {
         text(h.advice, 'Carry or throw it into the ring')
@@ -216,6 +219,7 @@ export class Hud {
     if (ui.paused) return
 
     if (world.player.grapple && this.noticeKind === 'hint') this.noticeTime = 0
+    if (world.airlift?.pod.kinematic && this.noticeKind === 'airlift') this.noticeTime = 0
     if (world.aerial && (!h.play.classList.contains('aerial') || this.noticeKind !== 'complete')) {
       this.noticeTime = this.hitTime = 0
     }
@@ -244,21 +248,27 @@ export class Hud {
     h.hit.style.opacity = String(Math.min(1, this.hitTime * 8))
     h.hit.style.transform = `scale(${(1.35 - this.hitTime * 2.5).toFixed(2)})`
 
-    const primary = player.tool === 'pulse' ? 'Fire' : player.tool === 'tag' ? 'Place tag' : 'Grab'
-    const towing = this.held?.kind === 'train'
-    text(h.primary, towing ? 'Tow' : player.tether ? 'Throw' : primary)
     text(h.look, ui.locked || aiming || player.firing ? 'Aim' : 'Hold to look')
     h.trigger.hidden = !tags.length
     text(h.trigger.lastElementChild!, `${tags.length}/${tagLimit}`)
     h.links.parentElement!.hidden = !tags.length
     text(h.links, String(tags.length))
+    let primary = player.tool === 'pulse' ? 'Fire' : player.tool === 'tag' ? 'Place tag' : 'Grab'
     let action = ''
-    if (player.tether && !carryingPod) {
-      action = towing ? 'Release to drop' : 'Release to throw'
+    if (player.reeling) {
+      primary = 'Reel in'
+      action = 'Hold to collect · Release to drop'
+    } else if (this.held?.kind === 'train') {
+      primary = 'Tow'
+      action = 'Release to drop'
+    } else if (player.tether) {
+      primary = 'Throw'
+      if (!carryingPod) action = 'Release to throw'
       if (this.held?.kind === 'car') action += aiming ? ' and follow' : ' · Aim to follow'
     } else if (player.grapple) {
       action = ui.touch ? 'Jump to launch' : 'Space to launch'
     }
+    text(h.primary, primary)
     h.action.hidden = !action
     text(h.action, action)
   }

@@ -31,6 +31,8 @@ const script = entry.code.replace(/<\/script/gi, '<\\/script')
 const css = styles.source.replace(/<\/style/gi, '<\\/style')
 const credits = notices.join('\n\n').replace(/<\/script/gi, '<\\/script')
 const html = page.source
+  // Sharing cards describe the hosted page only.
+  .replace(/\s*<meta (?:name="description"|property="og:[^"]+")[^>]*>/g, '')
   .replace(/<script\b[^>]*\bsrc="[^"]+"[^>]*><\/script>/, () => `<script type="module">${script}</script>`)
   .replace(/<link\b[^>]*\brel="stylesheet"[^>]*>/, () => `<style>${css}</style>`)
   .replace('</body>', () => `<script type="text/plain" id="credits">${credits}</script>\n  </body>`)

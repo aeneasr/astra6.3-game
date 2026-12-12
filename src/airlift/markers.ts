@@ -1,6 +1,6 @@
-import { add, dist, euler, mix3 } from '../math'
+import { add, dist, euler, mix3, rotate } from '../math'
 import { beam } from '../streets/model'
-import { part, type AirliftState, type Frame, type V3, type World } from '../types'
+import { part, type AirliftState, type Body, type Frame, type V3, type World } from '../types'
 
 export const radius = 5.2
 const cyan = 0x31ffe3
@@ -34,8 +34,12 @@ function pad(frame: Frame, target: V3, scale: number, time: number) {
   frame.sprites.push({ kind: 'ripple', p: [x, y + .13, z], size: 12.9 * scale, color: cyan, alpha: .63 })
 }
 
-export function drawRig(world: World, frame: Frame, job: AirliftState, winch: V3, hook: V3, elapsed: number) {
-  const { pod, target, phase } = job
+export function liftingEye(pod: Body) {
+  return add(pod.p, rotate(pod.q, [0, .95, 0]))
+}
+
+export function drawRig(world: World, frame: Frame, job: AirliftState, winch: V3, hook: V3) {
+  const { pod, target, phase, elapsed } = job
   const scale = phase === 'depart' ? 0 : phase === 'hoist' ? 1 - elapsed * .66 : 1
   if (scale > .11) pad(frame, target, scale, world.time)
   frame.parts.push(
@@ -53,6 +57,20 @@ export function drawRig(world: World, frame: Frame, job: AirliftState, winch: V3
     frame.parts.push(band)
   }
   frame.sprites.push({ kind: 'light', p: hook, size: 1.1, alpha: .8, color: cyan })
+  if (phase === 'hoist') {
+    // The pilot's magnetic tether catches a moving load before the hook
+    // reaches the eye. Both endpoints coincide once the cable takes over.
+    const eye = liftingEye(pod)
+    if (dist(eye, hook) > .05) {
+      const link = beam(hook, eye, .064, cyan, 'glow', 'octagon')
+      link.glow = 1.45
+      frame.parts.push(link)
+      frame.sprites.push(
+        { kind: 'light', p: eye, size: 1.53, alpha: .7, color: cyan },
+        { kind: 'spark', p: mix3(eye, hook, elapsed * 6 % 1), size: .41, alpha: .95, color: 0xf2fffe },
+      )
+    }
+  }
   if (pod.dynamic) {
     const p = add(pod.p, [0, .64, 0])
     frame.sprites.push({ kind: 'light', p, size: 2.9, color: gold, alpha: .38 + .18 * Math.sin(world.time * 5) })

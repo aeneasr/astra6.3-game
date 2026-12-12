@@ -23,7 +23,7 @@ const guide = `
     <section class="mission">
       <h2>${icon('cell')} Recover three power cells</h2>
       <p>Blast the tower crown, hit the train or its tracks, and breach the floodgate.
-        Follow the markers and move close to each loose cell to collect it.</p>
+        Follow the markers. Move close to each released cell or hold the tether on it to reel it in.</p>
       <p class="keyboard">Left-click to fire and lock the pointer. If the pointer stays free, drag to look around.</p>
       <p class="touch">Drag on the tool button to aim while you use it.</p>
     </section>

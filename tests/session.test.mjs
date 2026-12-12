@@ -31,7 +31,12 @@ function play() {
     input.dx = (Math.atan2(x, -z) - world.player.yaw) / sensitivity
     input.dy = (world.player.pitch - Math.atan2(y, Math.hypot(x, z))) / sensitivity
   }
-  return { world, input, advance, aim, notices }
+  function nearest(kind) {
+    const { p } = world.player
+    return world.physics.bodies.filter(b => b.kind === kind)
+      .sort((a, b) => dist(p, a.p) - dist(p, b.p))[0]
+  }
+  return { world, input, advance, aim, nearest, notices }
 }
 
 test('cascades release the tower cell and leave no suspended windows or stairs', () => {
@@ -83,7 +88,7 @@ test('the player can grapple onto the train, ride it and jump on the roof', () =
 })
 
 test('a tag derails the train and the tether tows a grounded car without throwing it', () => {
-  const { world, input, advance, aim } = play()
+  const { world, input, advance, aim, nearest } = play()
   const train = world.cells.find(cell => cell.kind === 'train')
   assert.ok(world.train && !train.free)
   input.pressed.add('Digit2').add('Mouse0')
@@ -111,8 +116,7 @@ test('a tag derails the train and the tether tows a grounded car without throwin
   input.pressed.add('KeyV').add('Digit3')
   advance(0.4)
   const { player } = world
-  const [coach] = world.physics.bodies.filter(b => b.kind === 'train' && b.dynamic)
-    .sort((a, b) => dist(player.p, a.p) - dist(player.p, b.p))
+  const coach = nearest('train')
   const z = coach.p[2]
   aim(coach.p)
   input.down.add('Mouse0')
@@ -124,6 +128,44 @@ test('a tag derails the train and the tether tows a grounded car without throwin
   input.down.clear()
   advance(tick)
   assert.ok(!player.tether && Math.hypot(...coach.v) < 10)
+})
+
+test('the tether can resume a cell pickup without grabbing another object', () => {
+  const { world, input, advance, aim, nearest } = play()
+  const { player } = world
+  const tower = world.cells.find(cell => cell.kind === 'tower')
+  input.pressed.add('KeyV')
+  advance(tick)
+  aim(tower.p)
+  input.pressed.add('Mouse0')
+  advance(0.8)
+  const start = dist(player.p, tower.p)
+  assert.ok(tower.free && start > 40)
+
+  aim(tower.p)
+  input.pressed.add('Digit3')
+  input.down.add('Mouse0')
+  advance(0.6)
+  assert.ok(player.reeling === tower && dist(player.p, tower.p) < start - 10)
+  const [x, , z] = tower.p
+  input.down.clear()
+  advance(1.7)
+  assert.ok(!player.reeling && !player.tether && !tower.collected)
+  assert.ok(tower.p[1] < 2 && Math.hypot(tower.p[0] - x, tower.p[2] - z) < 1)
+
+  aim(tower.p)
+  input.down.add('Mouse0')
+  advance(0.1)
+  const car = nearest('car')
+  aim(car.p) // Keep holding the button through pickup.
+  advance(2)
+  assert.ok(tower.collected && !player.reeling)
+  assert.ok(!player.tether && !car.dynamic, 'Holding the button must not grab the car after pickup')
+  input.down.clear()
+  advance(tick)
+  input.down.add('Mouse0')
+  advance(tick)
+  assert.ok(player.tether && car.dynamic, 'A new press must grab the car')
 })
 
 test('a pulse opens the gate and the player can run through the flood to collect the cell', () => {
